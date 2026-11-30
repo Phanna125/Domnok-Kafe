@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "104121888437",
+    "project_id": "domnok-kafe",
+    "storage_bucket": "domnok-kafe.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:104121888437:android:fde3bda0061688fd6798fc",
+        "android_client_info": {
+          "package_name": "com.group8.domnok_kafe"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOI5ks7WiiKakp-a5Wbo84C6eyfr47ItM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
