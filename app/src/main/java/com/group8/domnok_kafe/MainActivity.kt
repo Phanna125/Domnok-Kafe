@@ -1,4 +1,4 @@
-package com.example.domnok_kafe
+package com.group8.domnok_kafe
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,7 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.domnok_kafe.ui.theme.Domnok_kafeTheme
+import com.group8.domnok_kafe.ui.theme.Domnok_kafeTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
