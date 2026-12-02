@@ -34,6 +34,7 @@ fun NavGraph() {
 
     NavHost(navController = navController, startDestination = Screen.LOGIN) {
         composable(Screen.LOGIN) {
+            // TODO(Wave 2 - Phearun): replace with LoginScreen + Firebase role routing; remove these demo bypass buttons.
             PlaceholderScreen(
                 title = "Login (Phearun · Wave 2)",
                 actions = listOf(
@@ -50,7 +51,7 @@ fun NavGraph() {
         composable(Screen.REGISTER) {
             PlaceholderScreen(
                 title = "Register (Phearun · Wave 2)",
-                actions = listOf("Back to Login" to { navController.popBackStack() })
+                actions = listOf("Back to Login" to { navController.popBackStack(); Unit })
             )
         }
         composable(Screen.MENU) {
@@ -105,7 +106,7 @@ fun NavGraph() {
             val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
             PlaceholderScreen(
                 title = "Track Order #$orderId (Reach)",
-                actions = listOf("Back to Menu" to { navController.popBackStack(Screen.MENU, inclusive = false) })
+                actions = listOf("Back to Menu" to { navController.popBackStack(Screen.MENU, inclusive = false); Unit })
             )
         }
         composable(Screen.MY_ORDERS) {
