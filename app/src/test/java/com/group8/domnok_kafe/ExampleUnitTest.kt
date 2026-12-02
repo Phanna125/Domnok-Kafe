@@ -1,4 +1,4 @@
-package com.example.domnok_kafe
+package com.group8.domnok_kafe
 
 import org.junit.Test
 
