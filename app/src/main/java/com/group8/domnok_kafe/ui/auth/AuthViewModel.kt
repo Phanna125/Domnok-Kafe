@@ -36,8 +36,8 @@ class AuthViewModel(
     }
 
     fun login(email: String, password: String, onSuccess: (User) -> Unit) {
-        if (email.isBlank() || password.isBlank()) {
-            _authState.value = UiState.Error("Please enter your email and password.")
+        if (email.isBlank() || !email.trim().contains("@") || password.isBlank()) {
+            _authState.value = UiState.Error("Please enter a valid email and password.")
             return
         }
         viewModelScope.launch {
@@ -62,7 +62,7 @@ class AuthViewModel(
         password: String,
         onSuccess: (User) -> Unit
     ) {
-        if (name.isBlank() || email.isBlank() || password.length < 6) {
+        if (name.isBlank() || email.isBlank() || !email.trim().contains("@") || password.length < 6) {
             _authState.value = UiState.Error("Enter name, valid email, and password (min 6 chars).")
             return
         }
