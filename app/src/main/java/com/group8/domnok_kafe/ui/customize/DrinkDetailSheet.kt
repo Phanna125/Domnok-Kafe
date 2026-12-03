@@ -1,5 +1,6 @@
 package com.group8.domnok_kafe.ui.customize
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,10 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.ui.cart.CartItem
 import com.group8.domnok_kafe.ui.cart.round2
@@ -28,16 +27,26 @@ fun DrinkDetailSheet(
     onAddToCart: (CartItem) -> Unit
 ) {
     var size by remember { mutableStateOf(DrinkSize.SMALL) }
-    var temp by remember { mutableStateOf(DrinkTemperature.ICED) }
+
+    // Task 3: Set initial temp based on what the drink supports
+    var temp by remember {
+        mutableStateOf(
+            if (drink.supportsIced) DrinkTemperature.ICED
+            else DrinkTemperature.HOT
+        )
+    }
+
     var sugar by remember { mutableStateOf(SugarLevels.DEFAULT) }
     var ice by remember { mutableStateOf(IceLevels.DEFAULT) }
     var qty by remember { mutableIntStateOf(1) }
 
     // Hot drinks never get ice.
     val iceLocked = temp == DrinkTemperature.HOT
+    // Note: Make sure IceLevels.NONE = "no ice" as per the review (Task 3)
     val effectiveIce = if (iceLocked) IceLevels.NONE else ice
 
-    val unitPrice = round2(drink.priceUsd + size.extraUsd)
+    // Task 2: Use priceForSize instead of manual calculation
+    val unitPrice = drink.priceForSize(size.label)
     val total = round2(unitPrice * qty)
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -49,30 +58,50 @@ fun DrinkDetailSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = drink.imageUrl,
-                    contentDescription = drink.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(16.dp))
-                )
+
+                // Task 2: Replace AsyncImage with a styled placeholder box
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Optional: You can show the first letter of the drink as a temporary fallback
+                    Text(
+                        text = drink.name.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Column {
                     Text(drink.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text("From $${"%.2f".format(drink.priceUsd)}", style = MaterialTheme.typography.bodyMedium,
+                    Text("From $${"%.2f".format(drink.priceForSize("Small"))}", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             OptionGroup("Size") {
                 DrinkSize.entries.forEach {
+                    // Note: Adjust the surcharge logic here if priceForSize handles it entirely
+                    val sizePrice = drink.priceForSize(it.label)
+                    val basePrice = drink.priceForSize("Small")
+                    val extra = sizePrice - basePrice
+
                     FilterChip(
                         selected = size == it, onClick = { size = it },
-                        label = { Text(if (it.extraUsd > 0) "${it.label} +$${"%.2f".format(it.extraUsd)}" else it.label) }
+                        label = { Text(if (extra > 0) "${it.label} +$${"%.2f".format(extra)}" else it.label) }
                     )
                 }
             }
             OptionGroup("Temperature") {
                 DrinkTemperature.entries.forEach {
-                    FilterChip(selected = temp == it, onClick = { temp = it }, label = { Text(it.label) })
+                    // Task 3: Only show chips the drink supports
+                    if ((it == DrinkTemperature.HOT && drink.supportsHot) ||
+                        (it == DrinkTemperature.ICED && drink.supportsIced)) {
+                        FilterChip(selected = temp == it, onClick = { temp = it }, label = { Text(it.label) })
+                    }
                 }
             }
             OptionGroup("Sugar") {
@@ -111,7 +140,7 @@ fun DrinkDetailSheet(
                         CartItem(
                             drinkId = drink.id,
                             drinkName = drink.name,
-                            imageUrl = drink.imageUrl,
+                            imageUrl = drink.imageKey, // Task 2: Map imageKey to the CartItem's imageUrl field
                             size = size.label,
                             temperature = temp.label,
                             sugar = sugar,

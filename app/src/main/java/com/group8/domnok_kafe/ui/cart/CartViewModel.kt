@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+private const val MAX_QTY = 20
+
 data class CartUiState(
     val items: List<CartItem> = emptyList()
 ) {
@@ -27,14 +29,22 @@ class CartViewModel : ViewModel() {
     val state: StateFlow<CartUiState> = _state.asStateFlow()
 
     fun add(item: CartItem) = _state.update { s ->
-        val existing = s.items.firstOrNull { it.sameConfigAs(item) }
-        if (existing == null) s.copy(items = s.items + item)
+        val capped = item.copy(quantity = item.quantity.coerceAtMost(MAX_QTY))
+        val existing = s.items.firstOrNull { it.sameConfigAs(capped) }
+        if (existing == null) s.copy(items = s.items + capped)
         else s.copy(items = s.items.map {
-            if (it.lineId == existing.lineId) it.copy(quantity = it.quantity + item.quantity) else it
+            if (it.lineId == existing.lineId)
+                it.copy(quantity = (it.quantity + capped.quantity).coerceAtMost(MAX_QTY))
+            else it
         })
     }
 
-    fun increment(lineId: String) = changeQty(lineId, +1)
+    fun increment(lineId: String) = _state.update { s ->
+        s.copy(items = s.items.map {
+            if (it.lineId == lineId) it.copy(quantity = (it.quantity + 1).coerceAtMost(MAX_QTY)) else it
+        })
+    }
+
     fun decrement(lineId: String) = changeQty(lineId, -1)
 
     private fun changeQty(lineId: String, delta: Int) = _state.update { s ->
@@ -57,17 +67,19 @@ class CartViewModel : ViewModel() {
 
     /**
      * Converts cart lines to the shared Firestore model.
-     * ADJUST the named arguments if Phal Phanna's OrderItem in Models.kt differs.
      */
     fun toOrderItems(): List<OrderItem> = _state.value.items.map {
         OrderItem(
-            name = it.drinkName,
+            drinkId = it.drinkId,
+            drinkName = it.drinkName,
+            imageKey = it.imageUrl,
             size = it.size,
             temperature = it.temperature,
-            sugar = it.sugar,
-            ice = it.ice,
+            sugarLevel = it.sugar,
+            iceLevel = it.ice,
             quantity = it.quantity,
-            price = it.unitPriceUsd
+            unitPriceUsd = it.unitPriceUsd,
+            lineTotalUsd = it.lineTotalUsd
         )
     }
 }
