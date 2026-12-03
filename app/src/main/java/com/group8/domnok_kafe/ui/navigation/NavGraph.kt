@@ -15,6 +15,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.group8.domnok_kafe.ui.admin.AdminDashboardScreen
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
 
@@ -113,7 +114,13 @@ fun NavGraph() {
             PlaceholderScreen(title = "My Orders (Reach)")
         }
         composable(Screen.ADMIN_DASHBOARD) {
-            PlaceholderScreen(title = "Admin Dashboard (Phanna)")
+            AdminDashboardScreen(
+                onSignOut = {
+                    navController.navigate(Screen.LOGIN) {
+                        popUpTo(Screen.ADMIN_DASHBOARD) { inclusive = true }
+                    }
+                }
+            )
         }
     }
 }
