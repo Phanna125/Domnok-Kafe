@@ -1,4 +1,4 @@
-package com.example.domnok_kafe
+package com.group8.domnok_kafe
 
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +19,6 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.example.domnok_kafe", appContext.packageName)
+        assertEquals("com.group8.domnok_kafe", appContext.packageName)
     }
 }
