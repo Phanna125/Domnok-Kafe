@@ -1,4 +1,4 @@
-package com.example.domnok_kafe.ui.theme
+package com.group8.domnok_kafe.ui.theme
 
 import android.app.Activity
 import android.os.Build
