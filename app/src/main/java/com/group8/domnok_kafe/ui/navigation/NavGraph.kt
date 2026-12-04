@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,11 @@ import androidx.navigation.navArgument
 import com.group8.domnok_kafe.ui.admin.AdminDashboardScreen
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
+import com.group8.domnok_kafe.ui.orders.OrderTrackingScreen
+import com.group8.domnok_kafe.ui.orders.OrderViewModel
 
 /**
  * Wave 1 navigation shell.
@@ -32,6 +38,7 @@ import com.group8.domnok_kafe.ui.theme.DomNokColors
 @Composable
 fun NavGraph() {
     val navController = rememberNavController()
+    val orderViewModel: OrderViewModel = viewModel()
 
     NavHost(navController = navController, startDestination = Screen.LOGIN) {
         composable(Screen.LOGIN) {
@@ -52,7 +59,7 @@ fun NavGraph() {
         composable(Screen.REGISTER) {
             PlaceholderScreen(
                 title = "Register (Phearun · Wave 2)",
-                actions = listOf("Back to Login" to { navController.popBackStack(); Unit })
+                actions = listOf("Back to Login" to { navController.popBackStack() })
             )
         }
         composable(Screen.MENU) {
@@ -104,14 +111,33 @@ fun NavGraph() {
             route = Screen.TRACK_ORDER,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
-            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
-            PlaceholderScreen(
-                title = "Track Order #$orderId (Reach)",
-                actions = listOf("Back to Menu" to { navController.popBackStack(Screen.MENU, inclusive = false); Unit })
+            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID)
+                ?: return@composable
+
+            OrderTrackingScreen(
+                orderId = orderId,
+                viewModel = orderViewModel
             )
         }
         composable(Screen.MY_ORDERS) {
-            PlaceholderScreen(title = "My Orders (Reach)")
+            val userId = Firebase.auth.currentUser?.uid
+
+            if (userId != null) {
+                OrderHistoryScreen(
+                    userId = userId,
+                    viewModel = orderViewModel,
+                    onOrderClick = { orderId ->
+                        navController.navigate(Screen.trackOrder(orderId))
+                    },
+                    onReorder = {
+                        // TODO: Connect to Kakda's Cart implementation when it is merged.
+                    }
+                )
+            } else {
+                PlaceholderScreen(
+                    title = "Please log in to view your orders."
+                )
+            }
         }
         composable(Screen.ADMIN_DASHBOARD) {
             AdminDashboardScreen(
