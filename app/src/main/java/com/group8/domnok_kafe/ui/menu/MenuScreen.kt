@@ -1,23 +1,53 @@
-
 package com.group8.domnok_kafe.ui.menu
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.group8.domnok_kafe.core.components.DrinkArtwork
+import com.group8.domnok_kafe.core.components.formatUsd
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.ui.cart.CartItem
 import com.group8.domnok_kafe.ui.customize.DrinkDetailSheet
@@ -29,7 +59,8 @@ fun MenuScreen(
     cartCount: Int,
     onCartClick: () -> Unit,
     onOrdersClick: () -> Unit,
-    onAddToCart: (CartItem) -> Unit
+    onAddToCart: (CartItem) -> Unit,
+    onSignOut: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedDrink by remember { mutableStateOf<Drink?>(null) }
@@ -64,7 +95,7 @@ fun MenuScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onOrdersClick) {
-                    Text("Orders")
+                    Text("Orders", color = DomNokColors.RoastBrown)
                 }
                 BadgedBox(
                     badge = {
@@ -80,6 +111,13 @@ fun MenuScreen(
                             tint = DomNokColors.EspressoDark
                         )
                     }
+                }
+                IconButton(onClick = onSignOut) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = "Sign out",
+                        tint = DomNokColors.RoastBrown
+                    )
                 }
             }
         }
@@ -167,7 +205,7 @@ fun MenuScreen(
                     trailingIcon = {
                         if (state.searchQuery.isNotEmpty()) {
                             TextButton(onClick = viewModel::clearSearch) {
-                                Text("Clear")
+                                Text("Clear", color = DomNokColors.RoastBrown)
                             }
                         }
                     },
@@ -198,9 +236,8 @@ fun MenuScreen(
             }
 
             // Featured drink
-            if (state.featuredDrink != null) {
+            state.featuredDrink?.let { featured ->
                 item {
-                    val featured = state.featuredDrink!!
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -222,13 +259,14 @@ fun MenuScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = DomNokColors.EspressoDark
                             )
-                            Text(featured.subtitle)
+                            Text(featured.subtitle, color = DomNokColors.EspressoDark)
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "From $${"%.2f".format(featured.priceSmall)}",
-                                fontWeight = FontWeight.Bold
+                                "From ${formatUsd(featured.priceSmall)}",
+                                fontWeight = FontWeight.Bold,
+                                color = DomNokColors.EspressoDark
                             )
-                            Text("Tap to customize")
+                            Text("Tap to customize", color = DomNokColors.RoastBrown)
                         }
                     }
                 }
@@ -249,7 +287,7 @@ fun MenuScreen(
                         Modifier.fillMaxWidth().padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = DomNokColors.RoastBrown)
                     }
                 }
             } else if (state.errorMessage != null) {
@@ -304,22 +342,11 @@ private fun DrinkMenuCard(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .background(
-                        DomNokColors.WarmSand,
-                        RoundedCornerShape(14.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    drink.name.take(1).uppercase(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = DomNokColors.RoastBrown
-                )
-            }
+            DrinkArtwork(
+                imageKey = drink.imageKey,
+                modifier = Modifier.size(76.dp),
+                cornerRadius = 14.dp
+            )
 
             Spacer(Modifier.width(14.dp))
 
@@ -336,7 +363,7 @@ private fun DrinkMenuCard(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "From $${"%.2f".format(drink.priceSmall)}",
+                    "From ${formatUsd(drink.priceSmall)}",
                     fontWeight = FontWeight.SemiBold,
                     color = DomNokColors.RoastBrown
                 )
@@ -345,8 +372,7 @@ private fun DrinkMenuCard(
             Text(
                 if (drink.inStock) "View" else "Sold out",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (drink.inStock) DomNokColors.RoastBrown
-                else DomNokColors.ErrorRed
+                color = if (drink.inStock) DomNokColors.RoastBrown else DomNokColors.ErrorRed
             )
         }
     }
