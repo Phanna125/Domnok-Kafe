@@ -29,6 +29,9 @@ import com.group8.domnok_kafe.ui.auth.LoginScreen
 import com.group8.domnok_kafe.ui.auth.RegisterScreen
 import com.group8.domnok_kafe.ui.cart.CartScreen
 import com.group8.domnok_kafe.ui.cart.CartViewModel
+import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
+import com.group8.domnok_kafe.ui.checkout.CheckoutViewModel
+import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
 import com.group8.domnok_kafe.ui.menu.MenuScreen
 import com.group8.domnok_kafe.ui.menu.MenuViewModel
 import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
@@ -163,25 +166,51 @@ fun NavGraph(
                 onCheckout = { navController.navigate(Screen.CHECKOUT) }
             )
         }
+
+        // Checkout flow connected to shared CartViewModel and order tracking
         composable(Screen.CHECKOUT) {
-            PlaceholderScreen(
-                title = "Checkout (Cheyseth)",
-                actions = listOf(
-                    "Pay at Counter" to { navController.navigate(Screen.trackOrder("demo-order")) },
-                    "Pay with KHQR" to { navController.navigate(Screen.khqr("demo-order")) }
-                )
+            CheckoutFlowHost(
+                cartViewModel = cartViewModel,
+                customerName = currentUser?.name,
+                customerPhone = currentUser?.phone,
+                onExitCheckout = {
+                    navController.popBackStack(Screen.MENU, inclusive = false)
+                },
+                onNavigateToOrderTracking = { orderId ->
+                    navController.navigate(Screen.trackOrder(orderId)) {
+                        popUpTo(Screen.MENU) { inclusive = false }
+                    }
+                }
             )
         }
+
+        // Direct KHQR payment route
         composable(
             route = Screen.KHQR,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
             val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
-            PlaceholderScreen(
-                title = "KHQR Payment #$orderId (Cheyseth)",
-                actions = listOf("Confirm payment" to { navController.navigate(Screen.trackOrder(orderId)) })
+            val checkoutViewModel: CheckoutViewModel = viewModel()
+            KhqrPaymentScreen(
+                customerName = currentUser?.name.orEmpty(),
+                orderCode = orderId,
+                totalUsd = cartState.totalUsd,
+                onNavigateBack = { navController.popBackStack() },
+                onPaymentConfirmed = { _, _, _ ->
+                    checkoutViewModel.confirmKhqrPaid(
+                        orderId = orderId,
+                        onConfirmed = {
+                            cartViewModel.clear()
+                            navController.navigate(Screen.trackOrder(orderId)) {
+                                popUpTo(Screen.MENU) { inclusive = false }
+                            }
+                        },
+                        onError = {}
+                    )
+                }
             )
         }
+
         composable(
             route = Screen.TRACK_ORDER,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
