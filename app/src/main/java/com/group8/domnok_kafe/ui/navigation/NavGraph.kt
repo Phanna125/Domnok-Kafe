@@ -21,11 +21,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.group8.domnok_kafe.data.model.UserRoles
+import com.group8.domnok_kafe.ui.admin.AdminDashboardScreen
 import com.group8.domnok_kafe.ui.auth.AuthViewModel
 import com.group8.domnok_kafe.ui.auth.LoginScreen
 import com.group8.domnok_kafe.ui.auth.RegisterScreen
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
+import com.group8.domnok_kafe.ui.orders.OrderTrackingScreen
+import com.group8.domnok_kafe.ui.orders.OrderViewModel
 
 /**
  * App navigation graph.
@@ -41,6 +47,7 @@ fun NavGraph(
     authViewModel: AuthViewModel = viewModel()
 ) {
     val navController = rememberNavController()
+    val orderViewModel: OrderViewModel = viewModel()
     val currentUser by authViewModel.currentUser.collectAsState()
     val isSessionChecked by authViewModel.isSessionChecked.collectAsState()
     val authState by authViewModel.authState.collectAsState()
@@ -169,19 +176,37 @@ fun NavGraph(
             route = Screen.TRACK_ORDER,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
-            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
-            PlaceholderScreen(
-                title = "Track Order #$orderId (Reach)",
-                actions = listOf("Back to Menu" to { navController.popBackStack(Screen.MENU, inclusive = false); Unit })
+            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID)
+                ?: return@composable
+
+            OrderTrackingScreen(
+                orderId = orderId,
+                viewModel = orderViewModel
             )
         }
         composable(Screen.MY_ORDERS) {
-            PlaceholderScreen(title = "My Orders (Reach)")
+            val userId = Firebase.auth.currentUser?.uid
+
+            if (userId != null) {
+                OrderHistoryScreen(
+                    userId = userId,
+                    viewModel = orderViewModel,
+                    onOrderClick = { orderId ->
+                        navController.navigate(Screen.trackOrder(orderId))
+                    },
+                    onReorder = {
+                        // TODO: Connect to Kakda's Cart implementation when it is merged.
+                    }
+                )
+            } else {
+                PlaceholderScreen(
+                    title = "Please log in to view your orders."
+                )
+            }
         }
         composable(Screen.ADMIN_DASHBOARD) {
-            PlaceholderScreen(
-                title = "Admin Dashboard (Phanna) — ${currentUser?.email.orEmpty()}",
-                actions = listOf("Sign out" to { navigateToLoginAndClearStack() })
+            AdminDashboardScreen(
+                onSignOut = { navigateToLoginAndClearStack() }
             )
         }
     }
