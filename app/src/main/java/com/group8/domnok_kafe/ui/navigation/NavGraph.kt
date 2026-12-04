@@ -15,6 +15,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
+import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
 
@@ -80,25 +82,40 @@ fun NavGraph() {
                 actions = listOf("Checkout" to { navController.navigate(Screen.CHECKOUT) })
             )
         }
+
+        // ✅ ផ្នែករបស់ Cheyseth (Checkout -> KHQR Payment -> Order Confirmation)
         composable(Screen.CHECKOUT) {
-            PlaceholderScreen(
-                title = "Checkout (Cheyseth)",
-                actions = listOf(
-                    "Pay at Counter" to { navController.navigate(Screen.trackOrder("demo-order")) },
-                    "Pay with KHQR" to { navController.navigate(Screen.khqr("demo-order")) }
-                )
+            CheckoutFlowHost(
+                cartTotalUsd = 8.00,
+                onExitCheckout = {
+                    navController.popBackStack(Screen.MENU, inclusive = false)
+                },
+                onNavigateToOrderTracking = { orderCode ->
+                    navController.navigate(Screen.trackOrder(orderCode)) {
+                        popUpTo(Screen.MENU) { inclusive = false }
+                    }
+                }
             )
         }
+
+        // ✅ ផ្លូវកាត់ចូលផ្ទាំង KHQR ដោយផ្ទាល់ (ប្រសិនបើមានការហៅពី Screen.khqr)
         composable(
             route = Screen.KHQR,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
             val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
-            PlaceholderScreen(
-                title = "KHQR Payment #$orderId (Cheyseth)",
-                actions = listOf("Confirm payment" to { navController.navigate(Screen.trackOrder(orderId)) })
+            KhqrPaymentScreen(
+                orderCode = orderId,
+                totalUsd = 8.00,
+                onNavigateBack = { navController.popBackStack() },
+                onPaymentConfirmed = { _, code, _ ->
+                    navController.navigate(Screen.trackOrder(code)) {
+                        popUpTo(Screen.MENU) { inclusive = false }
+                    }
+                }
             )
         }
+
         composable(
             route = Screen.TRACK_ORDER,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
