@@ -3,6 +3,7 @@ package com.group8.domnok_kafe.ui.checkout
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import com.group8.domnok_kafe.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -18,14 +19,15 @@ import javax.crypto.spec.SecretKeySpec
 
 object AbaPayWaySandboxHelper {
 
-    const val MERCHANT_ID = "ec481048"
-    private const val PUBLIC_KEY = "06B59C9787168F014D1761511DB6BA736C2DD448"
+    val MERCHANT_ID: String = BuildConfig.PAYWAY_MERCHANT_ID
+    private val PUBLIC_KEY: String = BuildConfig.PAYWAY_PUBLIC_KEY
     private const val PURCHASE_URL = "https://checkout-sandbox.payway.com.kh/api/payment-gateway/v1/payments/purchase"
     private const val CHECK_TRAN_URL = "https://checkout-sandbox.payway.com.kh/api/payment-gateway/v1/payments/check-transaction"
 
     data class PayWayCheckoutSession(
         val success: Boolean,
         val tranId: String,
+        val qrString: String = "",
         val checkoutUrl: String = "",
         val qrBitmap: Bitmap? = null,
         val rawJson: String = ""
@@ -34,16 +36,25 @@ object AbaPayWaySandboxHelper {
     suspend fun createCheckoutSession(
         orderCode: String,
         amountUsd: Double,
-        firstName: String = "Cheyseth",
-        lastName: String = "Nim",
-        email: String = "cheyseth@domnokkafe.com",
-        phone: String = "012345678"
+        firstName: String = "Customer",
+        lastName: String = "DomNok",
+        email: String = "customer@domnokkafe.com",
+        phone: String = "012345678",
+        paymentOption: String = "abapay_khqr"
     ): PayWayCheckoutSession = withContext(Dispatchers.IO) {
+        // Fallback cleanly when local.properties credentials are not configured
+        if (MERCHANT_ID.isBlank() || PUBLIC_KEY.isBlank()) {
+            return@withContext PayWayCheckoutSession(
+                success = false,
+                tranId = "",
+                rawJson = "Missing local PayWay credentials"
+            )
+        }
+
         try {
             val reqTime = getUtcReqTime()
             val cleanTranId = "${orderCode.filter { it.isLetterOrDigit() }}${System.currentTimeMillis() % 100000}".take(20)
             val formattedAmount = String.format(Locale.US, "%.2f", amountUsd)
-            val paymentOption = "cards"
             val currency = "USD"
             val returnUrlBase64 = Base64.encodeToString(
                 "https://checkout-sandbox.payway.com.kh/".toByteArray(Charsets.UTF_8),
@@ -100,12 +111,16 @@ object AbaPayWaySandboxHelper {
             }
 
             val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            val responseText = stream.bufferedReader().readText()
+            val responseText = stream?.bufferedReader()?.readText().orEmpty()
 
             if (responseText.trimStart().startsWith("{")) {
                 val json = JSONObject(responseText)
                 val statusObj = json.optJSONObject("status")
+                val code = statusObj?.optString("code").orEmpty()
+                val returnedTranId = statusObj?.optString("tran_id").orEmpty().ifBlank { cleanTranId }
+                val qrString = json.optString("qrString", "")
                 val checkoutUrl = json.optString("checkout_qr_url", "")
+                    .ifBlank { json.optString("abapay_deeplink", "") }
                     .ifBlank { json.optString("payment_link", "") }
                     .ifBlank { json.optString("redirect_url", "") }
 
@@ -117,15 +132,16 @@ object AbaPayWaySandboxHelper {
                 val bitmap = decodedBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
 
                 PayWayCheckoutSession(
-                    success = statusObj?.optString("code") == "00",
-                    tranId = statusObj?.optString("tran_id", cleanTranId) ?: cleanTranId,
+                    success = code == "00" || qrString.isNotBlank() || bitmap != null,
+                    tranId = returnedTranId,
+                    qrString = qrString,
                     checkoutUrl = checkoutUrl,
                     qrBitmap = bitmap,
                     rawJson = responseText
                 )
             } else {
                 PayWayCheckoutSession(
-                    success = true,
+                    success = conn.responseCode in 200..299,
                     tranId = cleanTranId,
                     checkoutUrl = conn.url.toString(),
                     rawJson = responseText
@@ -141,7 +157,9 @@ object AbaPayWaySandboxHelper {
     }
 
     suspend fun checkTransactionPaid(tranId: String): Boolean = withContext(Dispatchers.IO) {
-        if (tranId.isBlank()) return@withContext false
+        if (tranId.isBlank() || MERCHANT_ID.isBlank() || PUBLIC_KEY.isBlank()) {
+            return@withContext false
+        }
         try {
             val reqTime = getUtcReqTime()
             val hash = hmacSha512Base64(reqTime + MERCHANT_ID + tranId, PUBLIC_KEY)

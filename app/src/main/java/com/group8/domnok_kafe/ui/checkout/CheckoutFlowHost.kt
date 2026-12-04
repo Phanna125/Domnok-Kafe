@@ -1,5 +1,6 @@
 package com.group8.domnok_kafe.ui.checkout
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -12,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,20 +38,23 @@ private sealed interface CheckoutRoute {
 fun CheckoutFlowHost(
     cartViewModel: CartViewModel,
     customerName: String? = null,
+    customerPhone: String? = null,
     onExitCheckout: () -> Unit = {},
     onNavigateToOrderTracking: (orderId: String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val checkoutViewModel: CheckoutViewModel = viewModel()
     val uiState by checkoutViewModel.uiState.collectAsState()
     val cartState by cartViewModel.state.collectAsState()
     var route by remember { mutableStateOf<CheckoutRoute>(CheckoutRoute.CheckoutForm) }
 
-    LaunchedEffect(cartState.items) {
+    LaunchedEffect(cartState.items, customerName, customerPhone) {
         if (cartState.items.isNotEmpty()) {
             checkoutViewModel.syncCartData(
                 totalUsd = cartViewModel.totalUsd(),
                 items = cartViewModel.toOrderItems(),
-                defaultCustomerName = customerName
+                defaultCustomerName = customerName,
+                defaultCustomerPhone = customerPhone
             )
         }
     }
@@ -83,16 +88,22 @@ fun CheckoutFlowHost(
                 totalUsd = current.totalUsd,
                 onNavigateBack = { route = CheckoutRoute.CheckoutForm },
                 onPaymentConfirmed = { provider, code, total ->
-                    checkoutViewModel.confirmKhqrPaid(current.orderId) {
-                        cartViewModel.clear()
-                        route = CheckoutRoute.OrderSuccess(
-                            orderId = current.orderId,
-                            orderCode = code,
-                            paymentMethodLabel = "KHQR ($provider) • PAID",
-                            pickupLabel = uiState.pickupTiming.label,
-                            totalUsd = total
-                        )
-                    }
+                    checkoutViewModel.confirmKhqrPaid(
+                        orderId = current.orderId,
+                        onConfirmed = {
+                            cartViewModel.clear()
+                            route = CheckoutRoute.OrderSuccess(
+                                orderId = current.orderId,
+                                orderCode = code,
+                                paymentMethodLabel = "KHQR ($provider) • PAID",
+                                pickupLabel = uiState.pickupTiming.label,
+                                totalUsd = total
+                            )
+                        },
+                        onError = { message ->
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    )
                 }
             )
         }

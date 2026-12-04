@@ -30,6 +30,7 @@ import com.group8.domnok_kafe.ui.auth.RegisterScreen
 import com.group8.domnok_kafe.ui.cart.CartScreen
 import com.group8.domnok_kafe.ui.cart.CartViewModel
 import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
+import com.group8.domnok_kafe.ui.checkout.CheckoutViewModel
 import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
 import com.group8.domnok_kafe.ui.menu.MenuScreen
 import com.group8.domnok_kafe.ui.menu.MenuViewModel
@@ -171,6 +172,7 @@ fun NavGraph(
             CheckoutFlowHost(
                 cartViewModel = cartViewModel,
                 customerName = currentUser?.name,
+                customerPhone = currentUser?.phone,
                 onExitCheckout = {
                     navController.popBackStack(Screen.MENU, inclusive = false)
                 },
@@ -188,14 +190,23 @@ fun NavGraph(
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
             val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
+            val checkoutViewModel: CheckoutViewModel = viewModel()
             KhqrPaymentScreen(
+                customerName = currentUser?.name.orEmpty(),
                 orderCode = orderId,
                 totalUsd = cartState.totalUsd,
                 onNavigateBack = { navController.popBackStack() },
                 onPaymentConfirmed = { _, _, _ ->
-                    navController.navigate(Screen.trackOrder(orderId)) {
-                        popUpTo(Screen.MENU) { inclusive = false }
-                    }
+                    checkoutViewModel.confirmKhqrPaid(
+                        orderId = orderId,
+                        onConfirmed = {
+                            cartViewModel.clear()
+                            navController.navigate(Screen.trackOrder(orderId)) {
+                                popUpTo(Screen.MENU) { inclusive = false }
+                            }
+                        },
+                        onError = {}
+                    )
                 }
             )
         }

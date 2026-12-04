@@ -27,9 +27,9 @@ enum class PickupTimingOption(val label: String) {
 data class CheckoutUiState(
     val branchName: String = "APL · BKK1, Phnom Penh",
     val pickupTiming: PickupTimingOption = PickupTimingOption.ASAP,
-    val customerName: String = "Seth",
-    val customerPhone: String = "+855 12 345 678",
-    val baristaNote: String = "Less ice, please.",
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val baristaNote: String = "",
     val selectedPayment: PaymentOption = PaymentOption.KHQR,
     val subtotalUsd: Double = 0.00,
     val cartItems: List<OrderItem> = emptyList(),
@@ -46,15 +46,25 @@ class CheckoutViewModel(
     private val _uiState = MutableStateFlow(CheckoutUiState())
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
-    fun syncCartData(totalUsd: Double, items: List<OrderItem>, defaultCustomerName: String? = null) {
+    fun syncCartData(
+        totalUsd: Double,
+        items: List<OrderItem>,
+        defaultCustomerName: String? = null,
+        defaultCustomerPhone: String? = null
+    ) {
         _uiState.update { state ->
             state.copy(
                 subtotalUsd = totalUsd,
                 cartItems = items,
-                customerName = if (!defaultCustomerName.isNullOrBlank() && state.customerName == "Seth") {
+                customerName = if (state.customerName.isBlank() && !defaultCustomerName.isNullOrBlank()) {
                     defaultCustomerName
                 } else {
                     state.customerName
+                },
+                customerPhone = if (state.customerPhone.isBlank() && !defaultCustomerPhone.isNullOrBlank()) {
+                    defaultCustomerPhone
+                } else {
+                    state.customerPhone
                 }
             )
         }
@@ -106,6 +116,15 @@ class CheckoutViewModel(
             return
         }
 
+        // Reuse existing pending KHQR order if user navigated back without switching payment method
+        if (current.firestoreOrderId.isNotBlank() &&
+            current.generatedOrderCode.isNotBlank() &&
+            current.selectedPayment == PaymentOption.KHQR
+        ) {
+            onNavigateToKhqr(current.firestoreOrderId, current.generatedOrderCode, current.subtotalUsd)
+            return
+        }
+
         val userId = Firebase.auth.currentUser?.uid.orEmpty()
 
         viewModelScope.launch {
@@ -150,14 +169,21 @@ class CheckoutViewModel(
         }
     }
 
-    fun confirmKhqrPaid(orderId: String, onConfirmed: () -> Unit) {
+    fun confirmKhqrPaid(
+        orderId: String,
+        onConfirmed: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         if (orderId.isBlank()) {
-            onConfirmed()
+            onError("Missing order reference.")
             return
         }
         viewModelScope.launch {
             orderRepository.confirmKhqrPayment(orderId)
-            onConfirmed()
+                .onSuccess { onConfirmed() }
+                .onFailure { e ->
+                    onError(e.message ?: "Unable to verify payment. Please try again.")
+                }
         }
     }
 }

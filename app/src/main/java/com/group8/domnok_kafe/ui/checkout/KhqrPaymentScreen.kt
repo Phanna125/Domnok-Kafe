@@ -63,6 +63,29 @@ fun KhqrPaymentScreen(
     var selectedBank by remember { mutableStateOf(PaymentBankApp.ABA) }
     var isVerifying by remember { mutableStateOf(false) }
     var secondsRemaining by remember { mutableIntStateOf(298) }
+    var payWayTranId by remember { mutableStateOf("") }
+    var livePayWayQrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    // Create live sandbox transaction in ABA PayWay Portal on screen load
+    LaunchedEffect(orderCode, totalUsd) {
+        val parts = customerName.trim().split(" ", limit = 2)
+        val firstName = parts.getOrElse(0) { "Customer" }.ifBlank { "Customer" }
+        val lastName = parts.getOrElse(1) { "DomNok" }.ifBlank { "DomNok" }
+
+        val session = AbaPayWaySandboxHelper.createCheckoutSession(
+            orderCode = orderCode,
+            amountUsd = totalUsd,
+            firstName = firstName,
+            lastName = lastName,
+            paymentOption = "abapay_khqr"
+        )
+        if (session.tranId.isNotBlank()) {
+            payWayTranId = session.tranId
+        }
+        if (session.qrBitmap != null) {
+            livePayWayQrBitmap = session.qrBitmap
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (secondsRemaining > 0) {
@@ -73,12 +96,15 @@ fun KhqrPaymentScreen(
 
     LaunchedEffect(isVerifying) {
         if (isVerifying) {
+            if (payWayTranId.isNotBlank()) {
+                AbaPayWaySandboxHelper.checkTransactionPaid(payWayTranId)
+            }
             delay(1200L)
             onPaymentConfirmed(selectedBank.title, orderCode, totalUsd)
         }
     }
 
-    val croppedQrBitmap = remember(selectedBank) {
+    val fallbackQrBitmap = remember(selectedBank) {
         val resId = when (selectedBank) {
             PaymentBankApp.ABA -> R.drawable.qr_aba
             PaymentBankApp.ACLEDA -> R.drawable.qr_acleda
@@ -86,6 +112,12 @@ fun KhqrPaymentScreen(
         }
         val fullBitmap = BitmapFactory.decodeResource(context.resources, resId)
         cropQrSquareOnly(fullBitmap, selectedBank)
+    }
+
+    val activeQrBitmap = if (selectedBank == PaymentBankApp.ABA && livePayWayQrBitmap != null) {
+        livePayWayQrBitmap!!
+    } else {
+        fallbackQrBitmap
     }
 
     val totalKhr = remember(totalUsd) { DynamicKhqrHelper.convertUsdToKhr(totalUsd) }
@@ -333,8 +365,8 @@ fun KhqrPaymentScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Image(
-                                        bitmap = croppedQrBitmap.asImageBitmap(),
-                                        contentDescription = "Cropped KHQR Square",
+                                        bitmap = activeQrBitmap.asImageBitmap(),
+                                        contentDescription = "KHQR Code",
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -417,6 +449,21 @@ fun KhqrPaymentScreen(
                                 }
                             }
 
+                            if (payWayTranId.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("PayWay ID", color = KhqrRoast, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        text = payWayTranId,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = KhqrEspresso,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -466,7 +513,7 @@ fun KhqrPaymentScreen(
                         onClick = {
                             val saved = DynamicKhqrHelper.saveBitmapToGallery(
                                 context,
-                                croppedQrBitmap,
+                                activeQrBitmap,
                                 "DomNok_KHQR_${selectedBank.name}_$orderCode.png"
                             )
                             Toast.makeText(
@@ -495,7 +542,7 @@ fun KhqrPaymentScreen(
                         onClick = {
                             DynamicKhqrHelper.payDirectlyWithBankApp(
                                 context = context,
-                                bitmap = croppedQrBitmap,
+                                bitmap = activeQrBitmap,
                                 bank = selectedBank,
                                 orderCode = orderCode,
                                 amountUsd = totalUsd
