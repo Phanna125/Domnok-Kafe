@@ -20,24 +20,28 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.group8.domnok_kafe.data.model.UserRoles
 import com.group8.domnok_kafe.ui.admin.AdminDashboardScreen
 import com.group8.domnok_kafe.ui.auth.AuthViewModel
 import com.group8.domnok_kafe.ui.auth.LoginScreen
 import com.group8.domnok_kafe.ui.auth.RegisterScreen
-import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
-import com.group8.domnok_kafe.ui.theme.DomNokColors
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.group8.domnok_kafe.ui.cart.CartScreen
+import com.group8.domnok_kafe.ui.cart.CartViewModel
+import com.group8.domnok_kafe.ui.menu.MenuScreen
+import com.group8.domnok_kafe.ui.menu.MenuViewModel
 import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
 import com.group8.domnok_kafe.ui.orders.OrderTrackingScreen
 import com.group8.domnok_kafe.ui.orders.OrderViewModel
+import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
+import com.group8.domnok_kafe.ui.theme.DomNokColors
 
 /**
  * App navigation graph.
  *  - LOGIN / REGISTER ........ Phearun (Wave 2 — live Firebase Auth + role routing)
- *  - MENU .................... Englang
- *  - CUSTOMIZE / CART ........ Kakda (shared activity-scoped CartViewModel)
+ *  - MENU .................... Englang (live Firestore menu + search + branch selector)
+ *  - CUSTOMIZE / CART ........ Kakda (DrinkDetailSheet + shared CartViewModel + CartScreen)
  *  - CHECKOUT / KHQR ......... Cheyseth
  *  - TRACK_ORDER / MY_ORDERS . Reach
  *  - ADMIN_DASHBOARD ......... Phanna
@@ -48,10 +52,14 @@ fun NavGraph(
 ) {
     val navController = rememberNavController()
     val orderViewModel: OrderViewModel = viewModel()
+    val cartViewModel: CartViewModel = viewModel()
+    val menuViewModel: MenuViewModel = viewModel()
+
     val currentUser by authViewModel.currentUser.collectAsState()
     val isSessionChecked by authViewModel.isSessionChecked.collectAsState()
     val authState by authViewModel.authState.collectAsState()
     val infoMessage by authViewModel.infoMessage.collectAsState()
+    val cartState by cartViewModel.state.collectAsState()
 
     if (!isSessionChecked) {
         Box(
@@ -77,6 +85,7 @@ fun NavGraph(
 
     fun navigateToLoginAndClearStack() {
         authViewModel.signOut()
+        cartViewModel.clear()
         navController.navigate(Screen.LOGIN) {
             popUpTo(0) { inclusive = true }
         }
@@ -127,14 +136,13 @@ fun NavGraph(
             )
         }
         composable(Screen.MENU) {
-            PlaceholderScreen(
-                title = "Menu (Englang) — signed in as ${currentUser?.name.orEmpty()}",
-                actions = listOf(
-                    "Open Iced Latte" to { navController.navigate(Screen.customize("iced-latte")) },
-                    "Cart" to { navController.navigate(Screen.CART) },
-                    "My Orders" to { navController.navigate(Screen.MY_ORDERS) },
-                    "Sign out" to { navigateToLoginAndClearStack() }
-                )
+            MenuScreen(
+                viewModel = menuViewModel,
+                cartCount = cartState.totalCups,
+                onCartClick = { navController.navigate(Screen.CART) },
+                onOrdersClick = { navController.navigate(Screen.MY_ORDERS) },
+                onSignOut = { navigateToLoginAndClearStack() },
+                onAddToCart = { item -> cartViewModel.add(item) }
             )
         }
         composable(
@@ -148,9 +156,11 @@ fun NavGraph(
             )
         }
         composable(Screen.CART) {
-            PlaceholderScreen(
-                title = "Cart (Kakda)",
-                actions = listOf("Checkout" to { navController.navigate(Screen.CHECKOUT) })
+            CartScreen(
+                cartViewModel = cartViewModel,
+                onBack = { navController.popBackStack() },
+                onBrowseMenu = { navController.popBackStack() },
+                onCheckout = { navController.navigate(Screen.CHECKOUT) }
             )
         }
         composable(Screen.CHECKOUT) {
