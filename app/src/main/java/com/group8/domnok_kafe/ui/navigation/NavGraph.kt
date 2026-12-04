@@ -1,5 +1,13 @@
 package com.group8.domnok_kafe.ui.navigation
 
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group8.domnok_kafe.ui.cart.CartViewModel
+import com.group8.domnok_kafe.ui.menu.MenuScreen
+import com.group8.domnok_kafe.ui.menu.MenuViewModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +41,13 @@ import com.group8.domnok_kafe.ui.theme.DomNokColors
 fun NavGraph() {
     val navController = rememberNavController()
 
+    // Shared ViewModels using the Activity's default ViewModelStoreOwner
+    val cartVm: CartViewModel = viewModel()
+
+    val menuVm: MenuViewModel = viewModel()
+
+    val cartState by cartVm.state.collectAsState()
+
     NavHost(navController = navController, startDestination = Screen.LOGIN) {
         composable(Screen.LOGIN) {
             // TODO(Wave 2 - Phearun): replace with LoginScreen + Firebase role routing; remove these demo bypass buttons.
@@ -56,13 +71,18 @@ fun NavGraph() {
             )
         }
         composable(Screen.MENU) {
-            PlaceholderScreen(
-                title = "Menu (Englang)",
-                actions = listOf(
-                    "Open Iced Latte" to { navController.navigate(Screen.customize("iced-latte")) },
-                    "Cart" to { navController.navigate(Screen.CART) },
-                    "My Orders" to { navController.navigate(Screen.MY_ORDERS) }
-                )
+            MenuScreen(
+                viewModel = menuVm,
+                cartCount = cartState.totalCups,
+                onCartClick = {
+                    navController.navigate(Screen.CART)
+                },
+                onOrdersClick = {
+                    navController.navigate(Screen.MY_ORDERS)
+                },
+                onAddToCart = { item ->
+                    cartVm.add(item)
+                }
             )
         }
         composable(
