@@ -1,69 +1,152 @@
 package com.group8.domnok_kafe.ui.navigation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+
 import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
 import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
+
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.group8.domnok_kafe.data.model.UserRoles
+import com.group8.domnok_kafe.ui.admin.AdminDashboardScreen
+import com.group8.domnok_kafe.ui.auth.AuthViewModel
+import com.group8.domnok_kafe.ui.auth.LoginScreen
+import com.group8.domnok_kafe.ui.auth.RegisterScreen
+import com.group8.domnok_kafe.ui.cart.CartScreen
+import com.group8.domnok_kafe.ui.cart.CartViewModel
+import com.group8.domnok_kafe.ui.menu.MenuScreen
+import com.group8.domnok_kafe.ui.menu.MenuViewModel
+import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
+import com.group8.domnok_kafe.ui.orders.OrderTrackingScreen
+import com.group8.domnok_kafe.ui.orders.OrderViewModel
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
 
 /**
- * Wave 1 navigation shell.
- * Each teammate's real screen replaces its PlaceholderScreen when their PR is merged into dev:
- *  - LOGIN / REGISTER ........ Phearun (Wave 2, role routing CUSTOMER -> MENU, ADMIN -> ADMIN_DASHBOARD)
- *  - MENU .................... Englang
- *  - CUSTOMIZE / CART ........ Kakda (shared activity-scoped CartViewModel)
+ * App navigation graph.
+ *  - LOGIN / REGISTER ........ Phearun (Wave 2 — live Firebase Auth + role routing)
+ *  - MENU .................... Englang (live Firestore menu + search + branch selector)
+ *  - CUSTOMIZE / CART ........ Kakda (DrinkDetailSheet + shared CartViewModel + CartScreen)
  *  - CHECKOUT / KHQR ......... Cheyseth
  *  - TRACK_ORDER / MY_ORDERS . Reach
  *  - ADMIN_DASHBOARD ......... Phanna
  */
 @Composable
-fun NavGraph() {
+fun NavGraph(
+    authViewModel: AuthViewModel = viewModel()
+) {
     val navController = rememberNavController()
+    val orderViewModel: OrderViewModel = viewModel()
+    val cartViewModel: CartViewModel = viewModel()
+    val menuViewModel: MenuViewModel = viewModel()
 
-    NavHost(navController = navController, startDestination = Screen.LOGIN) {
+    val currentUser by authViewModel.currentUser.collectAsState()
+    val isSessionChecked by authViewModel.isSessionChecked.collectAsState()
+    val authState by authViewModel.authState.collectAsState()
+    val infoMessage by authViewModel.infoMessage.collectAsState()
+    val cartState by cartViewModel.state.collectAsState()
+
+    if (!isSessionChecked) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                DomNokBrandHeader()
+                CircularProgressIndicator(color = DomNokColors.RoastBrown)
+            }
+        }
+        return
+    }
+
+    val startDestination = when {
+        currentUser == null -> Screen.LOGIN
+        currentUser?.role == UserRoles.ADMIN -> Screen.ADMIN_DASHBOARD
+        else -> Screen.MENU
+    }
+
+    fun navigateToLoginAndClearStack() {
+        authViewModel.signOut()
+        cartViewModel.clear()
+        navController.navigate(Screen.LOGIN) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
+    NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.LOGIN) {
-            // TODO(Wave 2 - Phearun): replace with LoginScreen + Firebase role routing; remove these demo bypass buttons.
-            PlaceholderScreen(
-                title = "Login (Phearun · Wave 2)",
-                actions = listOf(
-                    "Register" to { navController.navigate(Screen.REGISTER) },
-                    "Continue as Customer" to {
-                        navController.navigate(Screen.MENU) { popUpTo(Screen.LOGIN) { inclusive = true } }
-                    },
-                    "Continue as Admin" to {
-                        navController.navigate(Screen.ADMIN_DASHBOARD) { popUpTo(Screen.LOGIN) { inclusive = true } }
+            LoginScreen(
+                authState = authState,
+                infoMessage = infoMessage,
+                onSignIn = { email, password ->
+                    authViewModel.login(email, password) { user ->
+                        val destination = if (user.role == UserRoles.ADMIN) {
+                            Screen.ADMIN_DASHBOARD
+                        } else {
+                            Screen.MENU
+                        }
+                        navController.navigate(destination) {
+                            popUpTo(Screen.LOGIN) { inclusive = true }
+                        }
                     }
-                )
+                },
+                onForgotPassword = { email ->
+                    authViewModel.resetPassword(email)
+                },
+                onNavigateToRegister = {
+                    authViewModel.clearError()
+                    navController.navigate(Screen.REGISTER)
+                },
+                onDismissMessages = { authViewModel.clearError() }
             )
         }
         composable(Screen.REGISTER) {
-            PlaceholderScreen(
-                title = "Register (Phearun · Wave 2)",
-                actions = listOf("Back to Login" to { navController.popBackStack(); Unit })
+            RegisterScreen(
+                authState = authState,
+                onRegister = { name, email, phone, password ->
+                    authViewModel.register(name, email, phone, password) {
+                        navController.navigate(Screen.MENU) {
+                            popUpTo(Screen.LOGIN) { inclusive = true }
+                        }
+                    }
+                },
+                onBack = {
+                    authViewModel.clearError()
+                    navController.popBackStack()
+                },
+                onDismissMessages = { authViewModel.clearError() }
             )
         }
         composable(Screen.MENU) {
-            PlaceholderScreen(
-                title = "Menu (Englang)",
-                actions = listOf(
-                    "Open Iced Latte" to { navController.navigate(Screen.customize("iced-latte")) },
-                    "Cart" to { navController.navigate(Screen.CART) },
-                    "My Orders" to { navController.navigate(Screen.MY_ORDERS) }
-                )
+            MenuScreen(
+                viewModel = menuViewModel,
+                cartCount = cartState.totalCups,
+                onCartClick = { navController.navigate(Screen.CART) },
+                onOrdersClick = { navController.navigate(Screen.MY_ORDERS) },
+                onSignOut = { navigateToLoginAndClearStack() },
+                onAddToCart = { item -> cartViewModel.add(item) }
             )
         }
         composable(
@@ -77,9 +160,11 @@ fun NavGraph() {
             )
         }
         composable(Screen.CART) {
-            PlaceholderScreen(
-                title = "Cart (Kakda)",
-                actions = listOf("Checkout" to { navController.navigate(Screen.CHECKOUT) })
+            CartScreen(
+                cartViewModel = cartViewModel,
+                onBack = { navController.popBackStack() },
+                onBrowseMenu = { navController.popBackStack() },
+                onCheckout = { navController.navigate(Screen.CHECKOUT) }
             )
         }
 
@@ -120,17 +205,38 @@ fun NavGraph() {
             route = Screen.TRACK_ORDER,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
         ) { backStack ->
-            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
-            PlaceholderScreen(
-                title = "Track Order #$orderId (Reach)",
-                actions = listOf("Back to Menu" to { navController.popBackStack(Screen.MENU, inclusive = false); Unit })
+            val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID)
+                ?: return@composable
+
+            OrderTrackingScreen(
+                orderId = orderId,
+                viewModel = orderViewModel
             )
         }
         composable(Screen.MY_ORDERS) {
-            PlaceholderScreen(title = "My Orders (Reach)")
+            val userId = Firebase.auth.currentUser?.uid
+
+            if (userId != null) {
+                OrderHistoryScreen(
+                    userId = userId,
+                    viewModel = orderViewModel,
+                    onOrderClick = { orderId ->
+                        navController.navigate(Screen.trackOrder(orderId))
+                    },
+                    onReorder = {
+                        // TODO: Connect to Kakda's Cart implementation when it is merged.
+                    }
+                )
+            } else {
+                PlaceholderScreen(
+                    title = "Please log in to view your orders."
+                )
+            }
         }
         composable(Screen.ADMIN_DASHBOARD) {
-            PlaceholderScreen(title = "Admin Dashboard (Phanna)")
+            AdminDashboardScreen(
+                onSignOut = { navigateToLoginAndClearStack() }
+            )
         }
     }
 }
