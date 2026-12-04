@@ -1,9 +1,7 @@
 package com.group8.domnok_kafe.ui.customize
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -12,9 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.group8.domnok_kafe.core.components.DrinkArtwork
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.ui.cart.CartItem
 import com.group8.domnok_kafe.ui.cart.round2
@@ -26,19 +24,19 @@ fun DrinkDetailSheet(
     onDismiss: () -> Unit,
     onAddToCart: (CartItem) -> Unit
 ) {
-    var size by remember { mutableStateOf(DrinkSize.SMALL) }
+    var size by remember(drink.id) { mutableStateOf(DrinkSize.SMALL) }
 
     // Task 3: Set initial temp based on what the drink supports
-    var temp by remember {
+    var temp by remember(drink.id) {
         mutableStateOf(
             if (drink.supportsIced) DrinkTemperature.ICED
             else DrinkTemperature.HOT
         )
     }
 
-    var sugar by remember { mutableStateOf(SugarLevels.DEFAULT) }
-    var ice by remember { mutableStateOf(IceLevels.DEFAULT) }
-    var qty by remember { mutableIntStateOf(1) }
+    var sugar by remember(drink.id) { mutableStateOf(SugarLevels.DEFAULT) }
+    var ice by remember(drink.id) { mutableStateOf(IceLevels.DEFAULT) }
+    var qty by remember(drink.id) { mutableIntStateOf(1) }
 
     // Hot drinks never get ice.
     val iceLocked = temp == DrinkTemperature.HOT
@@ -59,21 +57,11 @@ fun DrinkDetailSheet(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
 
-                // Task 2: Replace AsyncImage with a styled placeholder box
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Optional: You can show the first letter of the drink as a temporary fallback
-                    Text(
-                        text = drink.name.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                DrinkArtwork(
+                    imageKey = drink.imageKey,
+                    modifier = Modifier.size(72.dp),
+                    cornerRadius = 16.dp
+                )
 
                 Column {
                     Text(drink.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

@@ -158,6 +158,20 @@ class AdminViewModel(
         authRepo.signOut()
     }
 
+    fun deleteDrink(drink: Drink, onDeleted: () -> Unit = {}) = viewModelScope.launch {
+        isSaving.value = true
+        menuRepo.deleteDrink(drink.id)
+            .onSuccess {
+                isSaving.value = false
+                actionStatus.value = null to "Deleted ${drink.name}"
+                onDeleted()
+            }
+            .onFailure {
+                isSaving.value = false
+                actionStatus.value = it.localizedMessage to null
+            }
+    }
+
     fun clearMessages() {
         actionStatus.value = null to null
     }

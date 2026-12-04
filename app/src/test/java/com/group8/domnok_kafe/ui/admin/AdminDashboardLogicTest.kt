@@ -5,6 +5,7 @@ import com.group8.domnok_kafe.data.model.DrinkCategories
 import com.group8.domnok_kafe.data.model.Order
 import com.group8.domnok_kafe.data.model.OrderStatuses
 import com.group8.domnok_kafe.data.model.PaymentStatuses
+import com.group8.domnok_kafe.data.repository.MenuRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -166,5 +167,23 @@ class AdminDashboardLogicTest {
         assertEquals("iced-latte", saved.slug)
         assertEquals("Iced Latte", saved.name)
         assertEquals(3.50, saved.priceMedium, 0.001)
+    }
+
+    @Test
+    fun menuSlugAndDocIdAvoidOverwritingExistingItems() {
+        assertEquals("iced-latte", MenuRepository.buildSlug("Iced Latte!"))
+        assertEquals("drink-abc123", MenuRepository.buildSlug("!!!", fallbackSuffix = "abc123"))
+        assertEquals(
+            "iced-latte",
+            MenuRepository.resolveDocumentId(slug = "iced-latte", existingId = "", slugExists = false, collisionSuffix = "9f1a")
+        )
+        assertEquals(
+            "iced-latte-9f1a",
+            MenuRepository.resolveDocumentId(slug = "iced-latte", existingId = "", slugExists = true, collisionSuffix = "9f1a")
+        )
+        assertEquals(
+            "iced-latte",
+            MenuRepository.resolveDocumentId(slug = "new-slug", existingId = "iced-latte", slugExists = true, collisionSuffix = "9f1a")
+        )
     }
 }

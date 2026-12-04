@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group8.domnok_kafe.core.components.formatUsd
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.data.model.Order
 import com.group8.domnok_kafe.data.model.OrderStatuses
@@ -50,6 +54,7 @@ import com.group8.domnok_kafe.data.model.PaymentMethods
 import com.group8.domnok_kafe.data.model.PaymentStatuses
 import com.group8.domnok_kafe.ui.theme.DomNokBrandHeader
 import com.group8.domnok_kafe.ui.theme.DomNokColors
+import kotlinx.coroutines.delay
 
 /**
  * Staff & administrator dashboard displaying live pickup orders and café menu management.
@@ -63,11 +68,19 @@ fun AdminDashboardScreen(
     var activeSection by remember { mutableStateOf(AdminSection.ORDERS) }
     var orderFilter by remember { mutableStateOf(AdminOrderFilter.ALL) }
     var cancelTarget by remember { mutableStateOf<Order?>(null) }
+    var deleteTarget by remember { mutableStateOf<Drink?>(null) }
     var showMenuEditor by remember { mutableStateOf(false) }
     var editingDrink by remember { mutableStateOf<Drink?>(null) }
 
     val filteredOrders = remember(state.orders, orderFilter) {
         state.filteredOrders(orderFilter)
+    }
+
+    LaunchedEffect(state.infoMessage) {
+        if (state.infoMessage != null) {
+            delay(3_000L)
+            adminViewModel.clearMessages()
+        }
     }
 
     Column(
@@ -114,19 +127,39 @@ fun AdminDashboardScreen(
             if (state.errorMessage != null || state.infoMessage != null) {
                 item {
                     val isError = state.errorMessage != null
+                    val bannerTint = if (isError) DomNokColors.ErrorRed else DomNokColors.CompletedText
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (isError) DomNokColors.ErrorRed.copy(alpha = 0.1f) else DomNokColors.CompletedBg,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = adminViewModel::clearMessages)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = state.errorMessage ?: state.infoMessage.orEmpty(),
-                            color = if (isError) DomNokColors.ErrorRed else DomNokColors.CompletedText,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = state.errorMessage ?: state.infoMessage.orEmpty(),
+                                color = bannerTint,
+                                fontSize = 13.sp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 4.dp)
+                            )
+                            IconButton(
+                                onClick = adminViewModel::clearMessages,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss message",
+                                    tint = bannerTint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -181,7 +214,11 @@ fun AdminDashboardScreen(
                     }
                 }
 
-                if (filteredOrders.isEmpty()) {
+                if (state.isLoading && state.orders.isEmpty()) {
+                    item {
+                        AdminEmptyCard("Loading orders...")
+                    }
+                } else if (filteredOrders.isEmpty()) {
                     item {
                         AdminEmptyCard("No orders match the ${orderFilter.label.lowercase()} filter.")
                     }
@@ -198,6 +235,7 @@ fun AdminDashboardScreen(
             } else {
                 manageMenuSection(
                     drinks = state.drinks,
+                    isLoading = state.isLoading,
                     isSaving = state.isSaving,
                     onSeedSampleDrinks = adminViewModel::seedMenuIfNeeded,
                     onToggleStock = adminViewModel::toggleDrinkStock,
@@ -208,6 +246,9 @@ fun AdminDashboardScreen(
                     onOpenEditDialog = { drink ->
                         editingDrink = drink
                         showMenuEditor = true
+                    },
+                    onRequestDelete = { drink ->
+                        deleteTarget = drink
                     }
                 )
             }
@@ -246,6 +287,43 @@ fun AdminDashboardScreen(
             dismissButton = {
                 TextButton(onClick = { cancelTarget = null }) {
                     Text("Keep order", color = DomNokColors.RoastBrown)
+                }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            containerColor = DomNokColors.PaperWhite,
+            title = {
+                Text(
+                    text = "Delete ${target.name}?",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DomNokColors.EspressoDark
+                )
+            },
+            text = {
+                Text(
+                    text = "This permanently removes ${target.name} from the café menu catalog.",
+                    fontSize = 13.sp,
+                    color = DomNokColors.MutedTaupe
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        adminViewModel.deleteDrink(target)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text("Delete", color = DomNokColors.ErrorRed, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text("Keep item", color = DomNokColors.RoastBrown)
                 }
             }
         )
@@ -459,7 +537,7 @@ private fun AdminOrderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = formatAdminUsd(order.totalUsd),
+                    text = formatUsd(order.totalUsd),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DomNokColors.EspressoDark
