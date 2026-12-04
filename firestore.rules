@@ -1,0 +1,318 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (DomNok kafe - Firebase project: domnok-kafe)
+    // ===============================================================
+    //
+    // Collection: users/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - uid: string (optional, must match {uid} if present; immutable)
+    //   - name: string (required, <= 100 chars)
+    //   - email: string (required, valid email format, <= 254 chars; immutable)
+    //   - phone: string (optional, <= 30 chars)
+    //   - role: string (required, enum: ["CUSTOMER", "ADMIN"]; create forced to "CUSTOMER"; immutable)
+    //
+    // Collection: drinks/{drinkId}
+    // Document ID: drinkId
+    // Fields:
+    //   - id: string (optional/nullable, <= 100 chars)
+    //   - slug: string (optional/nullable, <= 120 chars)
+    //   - name: string (required, 1..120 chars)
+    //   - subtitle: string (optional/nullable, <= 200 chars)
+    //   - description: string (optional/nullable, <= 1000 chars)
+    //   - category: string (required, 1..60 chars)
+    //   - priceSmall: number (required, 0..1000)
+    //   - priceMedium: number (required, 0..1000)
+    //   - priceLarge: number (required, 0..1000)
+    //   - supportsHot: bool (required)
+    //   - supportsIced: bool (required)
+    //   - favorite: bool (optional)
+    //   - imageKey: string (optional/nullable, <= 200 chars, no path traversal)
+    //   - inStock: bool (required)
+    //
+    // Collection: orders/{orderId}
+    // Document ID: orderId
+    // Fields:
+    //   - id: string (optional/nullable, <= 100 chars)
+    //   - orderCode: string (required, 1..40 chars; immutable)
+    //   - userId: string (required, must equal request.auth.uid on create; immutable)
+    //   - customerName: string (required, <= 100 chars)
+    //   - contactPhone: string (optional/nullable, <= 30 chars)
+    //   - branch: string (required, 1..100 chars)
+    //   - pickupTiming: string (required, 1..100 chars)
+    //   - items: list (required, 1..50 items; immutable)
+    //   - totalUsd: number (required, > 0 && <= 10000; immutable)
+    //   - paymentMethod: string (required, enum: ["KHQR", "COUNTER"]; immutable)
+    //   - paymentStatus: string (required, enum: ["UNPAID", "PAID"]; create forced to "UNPAID")
+    //   - khqrReference: string (optional/nullable, <= 120 chars)
+    //   - orderStatus: string (required, enum: ["PLACED", "PREPARING", "READY", "PICKED_UP", "CANCELLED"]; create forced to "PLACED")
+    //   - baristaNote: string (optional/nullable, <= 500 chars; immutable)
+    //   - createdAt: timestamp or positive int (required; immutable)
+    //   - preparingAt: timestamp or non-negative int (optional/nullable; absent/null on create)
+    //   - readyAt: timestamp or non-negative int (optional/nullable; absent/null on create)
+    //   - pickedUpAt: timestamp or non-negative int (optional/nullable; absent/null on create)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from a signed-in user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the signed-in user's UID matches the given userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the signed-in user has role == "ADMIN" in users/{request.auth.uid}
+    function isAdmin() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'ADMIN';
+    }
+
+    // Verify optional uid field matches the authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             (request.resource.data.uid is string &&
+              request.resource.data.uid == request.auth.uid);
+    }
+
+    // Ensure optional uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             (('uid' in resource.data) &&
+              request.resource.data.uid == resource.data.uid);
+    }
+
+    // Validate required fields exist in request payload
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields (prevents schema pollution)
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate email format and length
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate optional or nullable string field
+    function isValidOptionalStringOrNull(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate optional image key without path traversal sequences
+    function isValidImageKey(data) {
+      return !('imageKey' in data) ||
+             data.imageKey == null ||
+             (data.imageKey is string &&
+              data.imageKey.size() <= 200 &&
+              !data.imageKey.matches('.*\\.\\..*'));
+    }
+
+    // Validate optional or nullable timestamp (Firestore timestamp or epoch millis int)
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp ||
+             (data[field] is int && data[field] >= 0);
+    }
+
+    // Validate non-empty order items list with bounded size and valid entry shape
+    function isValidOrderItems(items) {
+      return items is list &&
+             items.size() > 0 &&
+             items.size() <= 50 &&
+             ((items[0] is map && items[0].keys().size() > 0 && items[0].keys().size() <= 20) ||
+              (items[0] is string && items[0].size() > 0 && items[0].size() <= 300));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      return hasOnlyAllowedFields(['uid', 'name', 'email', 'phone', 'role']) &&
+             hasRequiredFields(['name', 'email', 'role']) &&
+             (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+             data.name is string &&
+             data.name.size() <= 100 &&
+             isValidEmail(data.email) &&
+             isValidOptionalStringOrNull(data, 'phone', 30) &&
+             data.role in ['CUSTOMER', 'ADMIN'];
+    }
+
+    function isValidDrink(data) {
+      return hasOnlyAllowedFields([
+               'id', 'slug', 'name', 'subtitle', 'description', 'category',
+               'priceSmall', 'priceMedium', 'priceLarge',
+               'supportsHot', 'supportsIced', 'favorite', 'imageKey', 'inStock'
+             ]) &&
+             hasRequiredFields([
+               'name', 'category', 'priceSmall', 'priceMedium', 'priceLarge',
+               'supportsHot', 'supportsIced', 'inStock'
+             ]) &&
+             isValidOptionalStringOrNull(data, 'id', 100) &&
+             isValidOptionalStringOrNull(data, 'slug', 120) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             isValidOptionalStringOrNull(data, 'subtitle', 200) &&
+             isValidOptionalStringOrNull(data, 'description', 1000) &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 60 &&
+             data.priceSmall is number && data.priceSmall >= 0 && data.priceSmall <= 1000 &&
+             data.priceMedium is number && data.priceMedium >= 0 && data.priceMedium <= 1000 &&
+             data.priceLarge is number && data.priceLarge >= 0 && data.priceLarge <= 1000 &&
+             data.supportsHot is bool &&
+             data.supportsIced is bool &&
+             (!('favorite' in data) || data.favorite is bool) &&
+             isValidImageKey(data) &&
+             data.inStock is bool;
+    }
+
+    function isValidOrder(data) {
+      return hasOnlyAllowedFields([
+               'id', 'orderCode', 'userId', 'customerName', 'contactPhone',
+               'branch', 'pickupTiming', 'items', 'totalUsd',
+               'paymentMethod', 'paymentStatus', 'khqrReference', 'orderStatus',
+               'baristaNote', 'createdAt', 'preparingAt', 'readyAt', 'pickedUpAt'
+             ]) &&
+             hasRequiredFields([
+               'orderCode', 'userId', 'customerName', 'branch', 'pickupTiming',
+               'items', 'totalUsd', 'paymentMethod', 'paymentStatus', 'orderStatus',
+               'createdAt'
+             ]) &&
+             isValidOptionalStringOrNull(data, 'id', 100) &&
+             data.orderCode is string && data.orderCode.size() > 0 && data.orderCode.size() <= 40 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() <= 100 &&
+             isValidOptionalStringOrNull(data, 'contactPhone', 30) &&
+             data.branch is string && data.branch.size() > 0 && data.branch.size() <= 100 &&
+             data.pickupTiming is string && data.pickupTiming.size() > 0 && data.pickupTiming.size() <= 100 &&
+             isValidOrderItems(data.items) &&
+             data.totalUsd is number && data.totalUsd > 0 && data.totalUsd <= 10000 &&
+             data.paymentMethod in ['KHQR', 'COUNTER'] &&
+             data.paymentStatus in ['UNPAID', 'PAID'] &&
+             isValidOptionalStringOrNull(data, 'khqrReference', 120) &&
+             data.orderStatus in ['PLACED', 'PREPARING', 'READY', 'PICKED_UP', 'CANCELLED'] &&
+             isValidOptionalStringOrNull(data, 'baristaNote', 500) &&
+             (data.createdAt is timestamp || (data.createdAt is int && data.createdAt > 0)) &&
+             isValidOptionalTimestamp(data, 'preparingAt') &&
+             isValidOptionalTimestamp(data, 'readyAt') &&
+             isValidOptionalTimestamp(data, 'pickedUpAt');
+    }
+
+    // Validate owner-only KHQR payment confirmation transition
+    function isValidCustomerKhqrConfirmation() {
+      return isOwner(resource.data.userId) &&
+             resource.data.paymentMethod == 'KHQR' &&
+             resource.data.paymentStatus == 'UNPAID' &&
+             resource.data.orderStatus == 'PLACED' &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'paymentStatus', 'khqrReference', 'orderStatus', 'preparingAt'
+             ]) &&
+             request.resource.data.paymentStatus == 'PAID' &&
+             request.resource.data.orderStatus == 'PREPARING' &&
+             request.resource.data.userId == resource.data.userId;
+    }
+
+    // Validate ADMIN order update transitions and immutable order fields
+    function isValidAdminOrderTransition() {
+      let prevOrder = resource.data.orderStatus;
+      let nextOrder = request.resource.data.orderStatus;
+      let prevPay = resource.data.paymentStatus;
+      let nextPay = request.resource.data.paymentStatus;
+
+      return areImmutableFieldsUnchanged([
+               'userId', 'orderCode', 'paymentMethod', 'items', 'totalUsd', 'baristaNote', 'createdAt'
+             ]) &&
+             (nextOrder == prevOrder ||
+              (prevOrder == 'PLACED' && nextOrder in ['PREPARING', 'READY', 'PICKED_UP', 'CANCELLED']) ||
+              (prevOrder == 'PREPARING' && nextOrder in ['READY', 'PICKED_UP', 'CANCELLED']) ||
+              (prevOrder == 'READY' && nextOrder in ['PICKED_UP', 'CANCELLED'])) &&
+             (nextPay == prevPay || (prevPay == 'UNPAID' && nextPay == 'PAID'));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Users collection: contains PII (email, phone); readable by owner or ADMIN only.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isOwner(uid) &&
+                       uidUnchanged() &&
+                       isValidUser(request.resource.data, uid) &&
+                       request.resource.data.role == 'CUSTOMER';
+
+      allow update: if isOwner(uid) &&
+                       uidNotModified() &&
+                       isValidUser(request.resource.data, uid) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']) &&
+                       request.resource.data.role == resource.data.role &&
+                       request.resource.data.email == resource.data.email;
+
+      allow delete: if false;
+    }
+
+    // Drinks catalog: readable by any signed-in user; writable by ADMIN only.
+    match /drinks/{drinkId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidDrink(request.resource.data);
+      allow update: if isAdmin() && isValidDrink(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Orders collection: readable by owner or ADMIN; customer create & KHQR confirm; ADMIN updates.
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() &&
+                     (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated() &&
+                       isValidOrder(request.resource.data) &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.paymentStatus == 'UNPAID' &&
+                       request.resource.data.orderStatus == 'PLACED' &&
+                       request.resource.data.paymentMethod in ['KHQR', 'COUNTER'] &&
+                       (!('preparingAt' in request.resource.data) ||
+                        request.resource.data.preparingAt == null) &&
+                       (!('readyAt' in request.resource.data) ||
+                        request.resource.data.readyAt == null) &&
+                       (!('pickedUpAt' in request.resource.data) ||
+                        request.resource.data.pickedUpAt == null);
+
+      allow update: if isValidOrder(request.resource.data) &&
+                       (
+                         (isAdmin() && isValidAdminOrderTransition()) ||
+                         isValidCustomerKhqrConfirmation()
+                       );
+
+      allow delete: if false;
+    }
+
+    // Default deny all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
