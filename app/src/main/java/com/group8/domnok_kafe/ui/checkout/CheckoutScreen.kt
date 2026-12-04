@@ -38,8 +38,8 @@ fun CheckoutScreen(
     cartTotalUsd: Double = 8.00,
     viewModel: CheckoutViewModel = viewModel(),
     onNavigateBack: () -> Unit = {},
-    onNavigateToKhqr: (orderCode: String, totalUsd: Double) -> Unit = { _, _ -> },
-    onOrderComplete: (orderCode: String) -> Unit = {}
+    onNavigateToKhqr: (orderId: String, orderCode: String, totalUsd: Double) -> Unit = { _, _, _ -> },
+    onOrderComplete: (orderId: String, orderCode: String) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -150,23 +150,32 @@ fun CheckoutScreen(
                                 onCashOrderPlaced = onOrderComplete
                             )
                         },
+                        enabled = !uiState.isSubmitting,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = DomNokEspresso)
                     ) {
-                        val formattedTotal = String.format(Locale.US, "%.2f", uiState.subtotalUsd)
-                        Text(
-                            text = if (uiState.selectedPayment == PaymentOption.KHQR) {
-                                "Proceed to KHQR • $$formattedTotal"
-                            } else {
-                                "Place Cash Order • $$formattedTotal"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
+                        if (uiState.isSubmitting) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            val formattedTotal = String.format(Locale.US, "%.2f", uiState.subtotalUsd)
+                            Text(
+                                text = if (uiState.selectedPayment == PaymentOption.KHQR) {
+                                    "Proceed to KHQR • $$formattedTotal"
+                                } else {
+                                    "Place Cash Order • $$formattedTotal"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }

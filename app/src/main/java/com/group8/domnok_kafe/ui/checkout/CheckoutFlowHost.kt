@@ -17,12 +17,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group8.domnok_kafe.ui.cart.CartViewModel
 import java.util.Locale
 
 private sealed interface CheckoutRoute {
     data object CheckoutForm : CheckoutRoute
-    data class KhqrScan(val orderCode: String, val totalUsd: Double) : CheckoutRoute
+    data class KhqrScan(val orderId: String, val orderCode: String, val totalUsd: Double) : CheckoutRoute
     data class OrderSuccess(
+        val orderId: String,
         val orderCode: String,
         val paymentMethodLabel: String,
         val pickupLabel: String,
@@ -32,27 +34,41 @@ private sealed interface CheckoutRoute {
 
 @Composable
 fun CheckoutFlowHost(
-    cartTotalUsd: Double = 8.00,
+    cartViewModel: CartViewModel,
+    customerName: String? = null,
     onExitCheckout: () -> Unit = {},
-    onNavigateToOrderTracking: (orderCode: String) -> Unit = {}
+    onNavigateToOrderTracking: (orderId: String) -> Unit = {}
 ) {
     val checkoutViewModel: CheckoutViewModel = viewModel()
     val uiState by checkoutViewModel.uiState.collectAsState()
+    val cartState by cartViewModel.state.collectAsState()
     var route by remember { mutableStateOf<CheckoutRoute>(CheckoutRoute.CheckoutForm) }
+
+    LaunchedEffect(cartState.items) {
+        if (cartState.items.isNotEmpty()) {
+            checkoutViewModel.syncCartData(
+                totalUsd = cartViewModel.totalUsd(),
+                items = cartViewModel.toOrderItems(),
+                defaultCustomerName = customerName
+            )
+        }
+    }
 
     when (val current = route) {
         is CheckoutRoute.CheckoutForm -> {
             CheckoutScreen(
-                cartTotalUsd = cartTotalUsd,
+                cartTotalUsd = uiState.subtotalUsd,
                 viewModel = checkoutViewModel,
                 onNavigateBack = onExitCheckout,
-                onNavigateToKhqr = { code, total ->
-                    route = CheckoutRoute.KhqrScan(code, total)
+                onNavigateToKhqr = { orderId, code, total ->
+                    route = CheckoutRoute.KhqrScan(orderId, code, total)
                 },
-                onOrderComplete = { code ->
+                onOrderComplete = { orderId, code ->
+                    cartViewModel.clear()
                     route = CheckoutRoute.OrderSuccess(
+                        orderId = orderId,
                         orderCode = code,
-                        paymentMethodLabel = "Pay at Counter • PENDING",
+                        paymentMethodLabel = "Pay at Counter • UNPAID",
                         pickupLabel = uiState.pickupTiming.label,
                         totalUsd = uiState.subtotalUsd
                     )
@@ -67,12 +83,16 @@ fun CheckoutFlowHost(
                 totalUsd = current.totalUsd,
                 onNavigateBack = { route = CheckoutRoute.CheckoutForm },
                 onPaymentConfirmed = { provider, code, total ->
-                    route = CheckoutRoute.OrderSuccess(
-                        orderCode = code,
-                        paymentMethodLabel = "KHQR ($provider) • PAID",
-                        pickupLabel = uiState.pickupTiming.label,
-                        totalUsd = total
-                    )
+                    checkoutViewModel.confirmKhqrPaid(current.orderId) {
+                        cartViewModel.clear()
+                        route = CheckoutRoute.OrderSuccess(
+                            orderId = current.orderId,
+                            orderCode = code,
+                            paymentMethodLabel = "KHQR ($provider) • PAID",
+                            pickupLabel = uiState.pickupTiming.label,
+                            totalUsd = total
+                        )
+                    }
                 }
             )
         }
@@ -83,7 +103,7 @@ fun CheckoutFlowHost(
                 paymentLabel = current.paymentMethodLabel,
                 pickupLabel = current.pickupLabel,
                 totalUsd = current.totalUsd,
-                onTrackOrder = { onNavigateToOrderTracking(current.orderCode) },
+                onTrackOrder = { onNavigateToOrderTracking(current.orderId) },
                 onBackToMenu = onExitCheckout
             )
         }

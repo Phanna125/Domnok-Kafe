@@ -20,10 +20,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-
-import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
-import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
-
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.group8.domnok_kafe.data.model.UserRoles
@@ -33,6 +29,8 @@ import com.group8.domnok_kafe.ui.auth.LoginScreen
 import com.group8.domnok_kafe.ui.auth.RegisterScreen
 import com.group8.domnok_kafe.ui.cart.CartScreen
 import com.group8.domnok_kafe.ui.cart.CartViewModel
+import com.group8.domnok_kafe.ui.checkout.CheckoutFlowHost
+import com.group8.domnok_kafe.ui.checkout.KhqrPaymentScreen
 import com.group8.domnok_kafe.ui.menu.MenuScreen
 import com.group8.domnok_kafe.ui.menu.MenuViewModel
 import com.group8.domnok_kafe.ui.orders.OrderHistoryScreen
@@ -168,22 +166,23 @@ fun NavGraph(
             )
         }
 
-        // ✅ ផ្នែករបស់ Cheyseth (Checkout -> KHQR Payment -> Order Confirmation)
+        // Checkout flow connected to shared CartViewModel and order tracking
         composable(Screen.CHECKOUT) {
             CheckoutFlowHost(
-                cartTotalUsd = 8.00,
+                cartViewModel = cartViewModel,
+                customerName = currentUser?.name,
                 onExitCheckout = {
                     navController.popBackStack(Screen.MENU, inclusive = false)
                 },
-                onNavigateToOrderTracking = { orderCode ->
-                    navController.navigate(Screen.trackOrder(orderCode)) {
+                onNavigateToOrderTracking = { orderId ->
+                    navController.navigate(Screen.trackOrder(orderId)) {
                         popUpTo(Screen.MENU) { inclusive = false }
                     }
                 }
             )
         }
 
-        // ✅ ផ្លូវកាត់ចូលផ្ទាំង KHQR ដោយផ្ទាល់ (ប្រសិនបើមានការហៅពី Screen.khqr)
+        // Direct KHQR payment route
         composable(
             route = Screen.KHQR,
             arguments = listOf(navArgument(Screen.ARG_ORDER_ID) { type = NavType.StringType })
@@ -191,10 +190,10 @@ fun NavGraph(
             val orderId = backStack.arguments?.getString(Screen.ARG_ORDER_ID) ?: return@composable
             KhqrPaymentScreen(
                 orderCode = orderId,
-                totalUsd = 8.00,
+                totalUsd = cartState.totalUsd,
                 onNavigateBack = { navController.popBackStack() },
-                onPaymentConfirmed = { _, code, _ ->
-                    navController.navigate(Screen.trackOrder(code)) {
+                onPaymentConfirmed = { _, _, _ ->
+                    navController.navigate(Screen.trackOrder(orderId)) {
                         popUpTo(Screen.MENU) { inclusive = false }
                     }
                 }
