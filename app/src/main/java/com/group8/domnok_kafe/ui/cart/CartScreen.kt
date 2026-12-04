@@ -1,6 +1,5 @@
 package com.group8.domnok_kafe.ui.cart
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,11 +15,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-// REMOVED: import coil.compose.AsyncImage
+import com.group8.domnok_kafe.core.components.DrinkArtwork
 
 /**
  * @param onCheckout called with the cart total in USD; navigate to Checkout (Nim Cheyseth's screen).
@@ -83,20 +81,11 @@ private fun CartLine(item: CartItem, onInc: () -> Unit, onDec: () -> Unit, onRem
     ) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 
-            // Replaced AsyncImage with Placeholder Box
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = item.drinkName.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            DrinkArtwork(
+                imageKey = item.imageUrl,
+                modifier = Modifier.size(72.dp),
+                cornerRadius = 12.dp
+            )
 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {

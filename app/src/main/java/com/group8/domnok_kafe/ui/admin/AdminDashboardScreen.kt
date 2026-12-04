@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.group8.domnok_kafe.core.components.formatUsd
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.data.model.Order
 import com.group8.domnok_kafe.data.model.OrderStatuses
@@ -459,7 +460,7 @@ private fun AdminOrderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = formatAdminUsd(order.totalUsd),
+                    text = formatUsd(order.totalUsd),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DomNokColors.EspressoDark

@@ -1,7 +1,6 @@
 package com.group8.domnok_kafe.ui.admin
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -46,36 +44,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.group8.domnok_kafe.core.components.DrinkArtwork
+import com.group8.domnok_kafe.core.components.formatUsd
 import com.group8.domnok_kafe.data.model.Drink
 import com.group8.domnok_kafe.data.model.DrinkCategories
 import com.group8.domnok_kafe.data.model.OrderStatuses
 import com.group8.domnok_kafe.ui.theme.DomNokColors
-import java.text.NumberFormat
 import java.util.Locale
 
 private val ADMIN_ARTWORK_KEYS = listOf(
     "iced_latte",
     "iced_americano",
     "cappuccino",
+    "flat_white",
     "mocha",
+    "caramel_macchiato",
     "matcha_latte",
     "thai_milk_tea",
+    "peach_tea",
     "mocha_frappe",
-    "butter_croissant"
+    "caramel_frappe",
+    "butter_croissant",
+    "chocolate_muffin"
 )
-
-internal fun formatAdminUsd(amount: Double): String =
-    NumberFormat.getCurrencyInstance(Locale.US).format(amount)
 
 /**
  * Renders the Menu catalog management section inside AdminDashboardScreen's LazyColumn.
@@ -166,7 +161,7 @@ private fun AdminMenuCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AdminDrinkArtwork(
+            DrinkArtwork(
                 imageKey = drink.imageKey,
                 modifier = Modifier.size(64.dp),
                 cornerRadius = 12.dp
@@ -202,7 +197,7 @@ private fun AdminMenuCard(
                     }
                 }
                 Text(
-                    text = "${drink.category} · ${formatAdminUsd(drink.priceSmall)} / ${formatAdminUsd(drink.priceMedium)} / ${formatAdminUsd(drink.priceLarge)}",
+                    text = "${drink.category} · ${formatUsd(drink.priceSmall)} / ${formatUsd(drink.priceMedium)} / ${formatUsd(drink.priceLarge)}",
                     fontSize = 12.sp,
                     color = DomNokColors.MutedTaupe
                 )
@@ -365,12 +360,30 @@ internal fun AdminMenuEditorDialog(
                     )
                 }
 
-                Text(
-                    text = "Artwork style",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = DomNokColors.EspressoDark
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DrinkArtwork(
+                        imageKey = imageKey,
+                        modifier = Modifier.size(56.dp),
+                        cornerRadius = 12.dp
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Artwork style",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = DomNokColors.EspressoDark
+                        )
+                        Text(
+                            text = "Preview updates as you pick a style",
+                            fontSize = 11.sp,
+                            color = DomNokColors.MutedTaupe
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -568,68 +581,3 @@ private fun adminSwitchColors() = SwitchDefaults.colors(
     uncheckedThumbColor = DomNokColors.MutedTaupe,
     uncheckedTrackColor = DomNokColors.WarmSand
 )
-
-@Composable
-private fun AdminDrinkArtwork(
-    imageKey: String,
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp
-) {
-    val palette = when {
-        imageKey.contains("matcha") -> listOf(Color(0xFFE1ECD8), Color(0xFF5D8A4E), Color(0xFFF4F0E6))
-        imageKey.contains("frappe") -> listOf(Color(0xFFEBE0D4), Color(0xFF6B4226), Color(0xFFFDF8F2))
-        imageKey.contains("tea") || imageKey.contains("peach") ->
-            listOf(Color(0xFFF5E3CE), Color(0xFFC86D3B), Color(0xFFFBEAD4))
-        imageKey.contains("croissant") || imageKey.contains("muffin") ->
-            listOf(Color(0xFFF3E4CE), Color(0xFFB5763C), Color(0xFF75441E))
-        else -> listOf(Color(0xFFEEE5D9), Color(0xFF704A35), Color(0xFFF8F4ED))
-    }
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(palette[0])
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            if (imageKey.contains("croissant") || imageKey.contains("muffin")) {
-                drawOval(
-                    color = palette[1],
-                    topLeft = Offset(w * 0.18f, h * 0.30f),
-                    size = Size(w * 0.64f, h * 0.42f)
-                )
-                drawOval(
-                    color = palette[2],
-                    topLeft = Offset(w * 0.30f, h * 0.38f),
-                    size = Size(w * 0.40f, h * 0.24f)
-                )
-            } else {
-                val cupLeft = w * 0.27f
-                val cupWidth = w * 0.46f
-                val cupTop = h * 0.24f
-                val cupHeight = h * 0.60f
-
-                drawLine(
-                    color = DomNokColors.EspressoDark,
-                    start = Offset(w * 0.56f, h * 0.10f),
-                    end = Offset(w * 0.48f, h * 0.50f),
-                    strokeWidth = w * 0.055f,
-                    cap = StrokeCap.Round
-                )
-                drawRoundRect(
-                    color = palette[1],
-                    topLeft = Offset(cupLeft, cupTop),
-                    size = Size(cupWidth, cupHeight),
-                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
-                )
-                drawRoundRect(
-                    color = palette[2],
-                    topLeft = Offset(cupLeft, cupTop),
-                    size = Size(cupWidth, cupHeight * 0.32f),
-                    cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
-                )
-            }
-        }
-    }
-}
