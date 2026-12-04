@@ -18,18 +18,36 @@ data class OrderHistoryState(
     val errorMessage: String? = null
 )
 
+data class OrderTrackingState(
+    val order: Order? = null,
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null
+)
 class OrderViewModel(
     private val orderRepo: OrderRepository = OrderRepository()
 ) : ViewModel() {
 
-    fun observeOrder(orderId: String): StateFlow<Order?> {
+    fun observeOrder(orderId: String): StateFlow<OrderTrackingState> {
         return orderRepo
             .observeOrderById(orderId)
-            .catch { emit(null) }
+            .map { order ->
+                OrderTrackingState(
+                    order = order,
+                    isLoading = false
+                )
+            }
+            .catch { error ->
+                emit(
+                    OrderTrackingState(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Unable to load order."
+                    )
+                )
+            }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = null
+                initialValue = OrderTrackingState()
             )
     }
 

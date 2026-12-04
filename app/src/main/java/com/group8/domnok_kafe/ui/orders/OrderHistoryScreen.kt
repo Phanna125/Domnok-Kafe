@@ -191,7 +191,7 @@ private fun OrderHistoryCard(
                 )
 
                 Text(
-                    text = statusLabel(order.orderStatus),
+                    text = OrderStatuses.labelOf(order.orderStatus),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -231,16 +231,5 @@ private fun OrderHistoryCard(
                 }
             }
         }
-    }
-}
-
-private fun statusLabel(status: String): String {
-    return when (status) {
-        OrderStatuses.PLACED -> "Order placed"
-        OrderStatuses.PREPARING -> "Preparing"
-        OrderStatuses.READY -> "Ready for pickup"
-        OrderStatuses.PICKED_UP -> "Completed"
-        OrderStatuses.CANCELLED -> "Cancelled"
-        else -> status
     }
 }

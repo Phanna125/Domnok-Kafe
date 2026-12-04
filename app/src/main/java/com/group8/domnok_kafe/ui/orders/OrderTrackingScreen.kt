@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalCafe
@@ -41,27 +43,52 @@ fun OrderTrackingScreen(
         viewModel.observeOrder(orderId)
     }
 
-    val order by orderFlow.collectAsStateWithLifecycle()
+    val state by orderFlow.collectAsStateWithLifecycle()
 
-    if (order == null) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CircularProgressIndicator()
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Loading order...")
+    when {
+        state.isLoading -> {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator()
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text("Loading order...")
+            }
         }
 
-        return
-    }
+        state.errorMessage != null -> {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Unable to load order",
+                    style = MaterialTheme.typography.titleMedium
+                )
 
-    OrderTrackingContent(
-        order = order!!,
-        modifier = modifier
-    )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = state.errorMessage ?: "Unable to load order.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        state.order != null -> {
+            OrderTrackingContent(
+                order = state.order!!,
+                modifier = modifier
+            )
+        }
+    }
 }
 
 @Composable
@@ -101,11 +128,13 @@ private fun OrderTrackingContent(
         OrderStatuses.PREPARING -> 1
         OrderStatuses.READY -> 2
         OrderStatuses.PICKED_UP -> 3
-        else -> 0
+        else -> -1
     }
 
     Column(
-        modifier = modifier.padding(16.dp)
+        modifier = modifier
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
     ) {
         Text(
             text = "Order ${order.orderCode.ifBlank { order.id }}",
@@ -121,27 +150,49 @@ private fun OrderTrackingContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
+        if (order.orderStatus == OrderStatuses.CANCELLED) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
             ) {
-                steps.forEachIndexed { index, step ->
-                    TrackingStepRow(
-                        step = step,
-                        isCompleted = index <= currentIndex,
-                        isCurrent = index == currentIndex
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        text = "Order Cancelled",
+                        style = MaterialTheme.typography.titleMedium
                     )
 
-                    if (index < steps.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(
-                                start = 20.dp,
-                                top = 4.dp,
-                                bottom = 4.dp
-                            )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "This order has been cancelled.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    steps.forEachIndexed { index, step ->
+                        TrackingStepRow(
+                            step = step,
+                            isCompleted = index <= currentIndex,
+                            isCurrent = index == currentIndex
                         )
+
+                        if (index < steps.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(
+                                    start = 20.dp,
+                                    top = 4.dp,
+                                    bottom = 4.dp
+                                )
+                            )
+                        }
                     }
                 }
             }

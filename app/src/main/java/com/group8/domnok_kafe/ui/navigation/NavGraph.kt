@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,7 +37,7 @@ import com.group8.domnok_kafe.ui.orders.OrderViewModel
 @Composable
 fun NavGraph() {
     val navController = rememberNavController()
-    val orderViewModel = remember { OrderViewModel() }
+    val orderViewModel: OrderViewModel = viewModel()
 
     NavHost(navController = navController, startDestination = Screen.LOGIN) {
         composable(Screen.LOGIN) {
@@ -58,7 +58,7 @@ fun NavGraph() {
         composable(Screen.REGISTER) {
             PlaceholderScreen(
                 title = "Register (Phearun · Wave 2)",
-                actions = listOf("Back to Login" to { navController.popBackStack(); Unit })
+                actions = listOf("Back to Login" to { navController.popBackStack() })
             )
         }
         composable(Screen.MENU) {
