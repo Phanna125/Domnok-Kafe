@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.UUID
 
 /**
  * Manages live café menu streams, admin CRUD operations, and one-time catalog seeding.
@@ -52,20 +53,23 @@ class MenuRepository(
             ?: error("Drink not found")
     }
 
-    /** Admin: creates a new drink document or updates an existing one. */
+    /** Admin: creates a new drink document (avoiding slug collisions) or updates an existing one. */
     suspend fun saveDrink(drink: Drink): Result<Unit> = runCatching {
-        val slug = drink.slug.ifBlank {
-            drink.name.lowercase()
-                .replace(Regex("[^a-z0-9]+"), "-")
-                .trim('-')
-                .ifBlank { "drink-${System.currentTimeMillis()}" }
-        }
-        val docRef = if (drink.id.isBlank()) {
-            drinksRef.document(slug)
+        val slug = drink.slug.ifBlank { buildSlug(drink.name) }
+        val docId = if (drink.id.isBlank()) {
+            val slugExists = drinksRef.document(slug).get().await().exists()
+            resolveDocumentId(slug = slug, existingId = "", slugExists = slugExists)
         } else {
-            drinksRef.document(drink.id)
+            drink.id
         }
+        val docRef = drinksRef.document(docId)
         docRef.set(drink.copy(id = docRef.id, slug = slug)).await()
+    }
+
+    /** Admin: deletes a drink document from the menu catalog. */
+    suspend fun deleteDrink(drinkId: String): Result<Unit> = runCatching {
+        require(drinkId.isNotBlank()) { "Missing drink ID" }
+        drinksRef.document(drinkId).delete().await()
     }
 
     /** Admin: toggles whether customers can currently order a drink. */
@@ -271,4 +275,23 @@ class MenuRepository(
             imageKey = "chocolate_muffin"
         )
     )
+
+    companion object {
+        internal fun buildSlug(name: String, fallbackSuffix: String = UUID.randomUUID().toString().take(6)): String =
+            name.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "-")
+                .trim('-')
+                .ifBlank { "drink-$fallbackSuffix" }
+
+        internal fun resolveDocumentId(
+            slug: String,
+            existingId: String,
+            slugExists: Boolean,
+            collisionSuffix: String = UUID.randomUUID().toString().take(4)
+        ): String = when {
+            existingId.isNotBlank() -> existingId
+            slugExists -> "$slug-$collisionSuffix"
+            else -> slug
+        }
+    }
 }

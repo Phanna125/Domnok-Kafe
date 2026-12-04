@@ -23,11 +23,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -77,11 +79,13 @@ private val ADMIN_ARTWORK_KEYS = listOf(
  */
 internal fun LazyListScope.manageMenuSection(
     drinks: List<Drink>,
+    isLoading: Boolean,
     isSaving: Boolean,
     onSeedSampleDrinks: () -> Unit,
     onToggleStock: (Drink) -> Unit,
     onOpenAddDialog: () -> Unit,
-    onOpenEditDialog: (Drink) -> Unit
+    onOpenEditDialog: (Drink) -> Unit,
+    onRequestDelete: (Drink) -> Unit
 ) {
     item {
         Row(
@@ -96,7 +100,7 @@ internal fun LazyListScope.manageMenuSection(
                 color = DomNokColors.EspressoDark
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (drinks.isEmpty()) {
+                if (!isLoading && drinks.isEmpty()) {
                     OutlinedButton(
                         enabled = !isSaving,
                         onClick = onSeedSampleDrinks,
@@ -129,7 +133,11 @@ internal fun LazyListScope.manageMenuSection(
         }
     }
 
-    if (drinks.isEmpty()) {
+    if (isLoading && drinks.isEmpty()) {
+        item {
+            AdminEmptyCard("Loading menu catalog...")
+        }
+    } else if (drinks.isEmpty()) {
         item {
             AdminEmptyCard("Menu catalog is empty. Tap Seed 13 for sample café items or Add drink.")
         }
@@ -138,7 +146,8 @@ internal fun LazyListScope.manageMenuSection(
             AdminMenuCard(
                 drink = drink,
                 onToggleAvailable = { onToggleStock(drink) },
-                onEdit = { onOpenEditDialog(drink) }
+                onEdit = { onOpenEditDialog(drink) },
+                onDelete = { onRequestDelete(drink) }
             )
         }
     }
@@ -148,7 +157,8 @@ internal fun LazyListScope.manageMenuSection(
 private fun AdminMenuCard(
     drink: Drink,
     onToggleAvailable: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -230,6 +240,17 @@ private fun AdminMenuCard(
                             fontSize = 12.sp,
                             color = DomNokColors.RoastBrown,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete ${drink.name}",
+                            modifier = Modifier.size(18.dp),
+                            tint = DomNokColors.ErrorRed
                         )
                     }
                 }
